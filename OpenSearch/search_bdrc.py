@@ -1,5 +1,5 @@
 import json, re, requests
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, has_request_context
 from flask_cors import CORS
 import os
 # suppress redundant messages in local
@@ -614,8 +614,14 @@ def autosuggest_json(query_str, scope=['all']):
 def do_search(os_json, index):
     """Execute a single OpenSearch query against the configured cluster."""
     headers = {'Content-Type': 'application/json'}
-    auth = (os.environ['OPENSEARCH_USER'], os.environ['OPENSEARCH_PASSWORD'])
-    url = os.environ['OPENSEARCH_URL'] + f'/{index}/_search'
+    opensearch_url = os.environ['OPENSEARCH_URL']
+    auth = None
+    if '/osearch-proxy' in opensearch_url:
+        if has_request_context() and request.headers.get('Authorization'):
+            headers['Authorization'] = request.headers['Authorization']
+    else:
+        auth = (os.environ['OPENSEARCH_USER'], os.environ['OPENSEARCH_PASSWORD'])
+    url = opensearch_url + f'/{index}/_search'
     r = requests.post(url, headers=headers, auth=auth, json=os_json, timeout=30, verify=False)
     if r.status_code != 200:
         print(r.status_code, r.text)
@@ -624,8 +630,14 @@ def do_search(os_json, index):
 def do_msearch(jsons, index):
     """Execute an OpenSearch multi-search request."""
     headers = {'Content-Type': 'application/x-ndjson'}
-    auth = (os.environ['OPENSEARCH_USER'], os.environ['OPENSEARCH_PASSWORD'])
-    url = os.environ['OPENSEARCH_URL'] + f'/{index}/_msearch'
+    opensearch_url = os.environ['OPENSEARCH_URL']
+    auth = None
+    if '/osearch-proxy' in opensearch_url:
+        if has_request_context() and request.headers.get('Authorization'):
+            headers['Authorization'] = request.headers['Authorization']
+    else:
+        auth = (os.environ['OPENSEARCH_USER'], os.environ['OPENSEARCH_PASSWORD'])
+    url = opensearch_url + f'/{index}/_msearch'
     ndjson = '\n'.join(json.dumps(x) for x in jsons) + '\n'
 
     r = requests.post(url, headers=headers, auth=auth, data=ndjson, timeout=30, verify=False)
